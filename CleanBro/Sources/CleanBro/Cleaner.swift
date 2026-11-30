@@ -157,18 +157,25 @@ enum DeepCleaner {
         for prefix in inside where p.hasPrefix(prefix) || p + "/" == prefix {
             return true
         }
-        if isInsideMediaLibrary(p) { return true }
+        if isInsideBundle(p) { return true }
         return p.split(separator: "/").count < 2
     }
 
-    /// Photos/Music/TV libraries are databases: removing a file inside one corrupts it.
-    /// The library as a whole can still be removed.
-    private static let libraryExts: Set<String> = ["photoslibrary", "photolibrary", "musiclibrary", "tvlibrary", "aplibrary"]
+    /// App bundles, frameworks and media libraries are single units: taking one file
+    /// out of one breaks the owner (removing the Mach-O inside a `.framework` makes
+    /// its app unlaunchable, a file out of a `.photoslibrary` corrupts the database).
+    /// The bundle as a whole can still be removed; its contents cannot.
+    private static let bundleExts: Set<String> = [
+        "app", "framework", "bundle", "plugin", "kext", "appex", "xpc",
+        "prefpane", "qlgenerator", "mdimporter", "saver", "vst", "vst3",
+        "photoslibrary", "photolibrary", "musiclibrary", "tvlibrary", "imovielibrary",
+        "fcpbundle", "logicx", "band", "xcarchive", "lrdata", "aplibrary",
+    ]
 
-    private static func isInsideMediaLibrary(_ path: String) -> Bool {
+    private static func isInsideBundle(_ path: String) -> Bool {
         path.split(separator: "/").dropLast().contains { comp in
             guard let dot = comp.lastIndex(of: ".") else { return false }
-            return libraryExts.contains(comp[comp.index(after: dot)...].lowercased())
+            return bundleExts.contains(comp[comp.index(after: dot)...].lowercased())
         }
     }
 
