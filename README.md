@@ -13,6 +13,7 @@ Tools for inspecting and tidying up disk usage:
 
 - [Install the app](#install-the-app)
 - [CleanBro for Windows](#cleanbro-for-windows)
+- [cleanbro for Linux](#cleanbro-for-linux)
 - [cleanbro (CLI)](#cleanbro-cli)
   - [Install on Linux (deb/rpm)](#install-on-linux-debrpm)
   - [Install on macOS](#install-on-macos)
@@ -64,6 +65,17 @@ irm https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.ps1 | ie
 ```
 
 It downloads the latest release, verifies it against the SHA-256 digest GitHub records, and installs CleanBro for the current user (no admin rights needed). Or download `CleanBro-windows-setup.exe` from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest); the installer isn't code-signed yet, so SmartScreen may warn: click **More info → Run anyway**.
+
+## cleanbro for Linux
+
+On Linux, CleanBro is the `cleanbro` command-line tool: disk usage tree, large/stale/duplicate files, cleanup of caches, logs and package caches, and a package size report. It runs on Debian, Ubuntu, RHEL, Rocky, AlmaLinux, Fedora and openSUSE (`amd64` and `arm64`). Paste this into a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash
+cleanbro clean -n      # see what can be cleaned
+```
+
+See [Install on Linux](#install-on-linux-debrpm), [Usage](#usage) and [Cleaning on Linux](#cleaning-on-linux) below.
 
 ## cleanbro (CLI)
 
@@ -208,7 +220,7 @@ Requires macOS 14 (Sonoma) or later and the Swift 6 toolchain (Xcode 16+).
 
 **Tools**
 - **Home**: start screen with a disk-usage map (including a breakdown of *Other* space), stat cards, and a collect-and-trash bar.
-- **Cleanup**: scans and removes app caches, logs and crash reports, developer data (Xcode DerivedData, DeviceSupport, simulator caches, npm, Gradle, `~/.cache`), incomplete downloads, and the Trash.
+- **Cleanup**: scans and removes app caches, logs and crash reports, developer data (Xcode DerivedData, DeviceSupport, simulator caches, npm, Gradle, `~/.cache`), incomplete downloads, leftovers from Chromium browsers and their updaters (Chrome, Edge, Brave: crash clones, old update payloads, unfinished update unpacks), and the Trash.
 - **Uninstall Apps**: removes an app together with its support files. Apps installed from a Homebrew cask can be removed through Homebrew.
 - **Homebrew**: lists installed formulae and casks with their sizes, uninstalls them (optionally with zap), and runs `brew cleanup`.
 
@@ -274,11 +286,19 @@ git push origin v1.0.0
 
 ## Changelog
 
-### Unreleased
+### v1.3.0 (2026-12-02)
 
 - **Linux CLI**: `cleanbro` now builds for Linux (`amd64`, `arm64`) and ships as `.deb` and `.rpm` packages with a man page. `install.sh` installs the right package on Debian- and RHEL-based systems.
 - New commands: `large`, `stale` and `dupes` (macOS and Linux), and on Linux `clean` (caches, trash, dev caches, old tmp files, package caches, systemd journal, rotated logs, crash dumps, old snaps) and `pkgs`.
 - The CLI now prints English by default and Bahasa Indonesia when the locale starts with `id`. `cleanbro version` prints the version.
+
+### v1.2.0 (2026-12-01)
+
+- **CleanBro for Windows** (early preview): a Tauri app with Cleanup, Uninstall Apps, Disk Usage, Large Files, Stale Files and Duplicates, installed with `install.ps1` or `CleanBro-windows-setup.exe`.
+- **App leftovers** in Cleanup: code-sign clones that Chrome, Edge, Brave and other Chromium browsers leave behind after a crash, old app payloads and versions kept by their updaters, and unfinished update unpacks.
+- **Show in Finder** button on the Home folder panel.
+- Modified dates now show the time as well.
+- Fix: files inside app bundles, frameworks, plug-ins and media libraries (Photos, Music, iMovie, Final Cut, Logic, Lightroom) can no longer be removed one by one, which could make an app unlaunchable or corrupt a library. The bundle or library as a whole can still be removed.
 
 ### v1.1.1 (2026-11-05)
 
