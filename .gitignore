@@ -27,3 +27,6 @@ docs
 # Windows (Tauri) port — local only
 windows/src-tauri/
 windows/node_modules/
+
+# Linux packaging output
+/dist/
