@@ -1,43 +1,118 @@
 #!/bin/bash
-# Installs the latest CleanBro.app from GitHub Releases.
+# Installs the latest CleanBro from GitHub Releases.
 #   curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash
-# Files downloaded with curl aren't quarantined, so the app opens without
-# the Gatekeeper "Open Anyway" step. Override the target with INSTALL_DIR=...
+#
+# macOS: installs CleanBro.app. Files downloaded with curl aren't quarantined,
+#        so the app opens without the Gatekeeper "Open Anyway" step.
+#        Override the target with INSTALL_DIR=...
+# Linux: installs the cleanbro CLI as a .deb (Debian, Ubuntu, Mint, ...) or
+#        .rpm (RHEL, Rocky, Alma, Fedora, openSUSE, ...). Elsewhere, or with
+#        CLEANBRO_FORMAT=tar, the binary goes to INSTALL_DIR (default /usr/local/bin).
 set -euo pipefail
 
 REPO="jetorbitdev/cleanbro"
-BASE="https://github.com/$REPO/releases/latest/download"
-DEST="${INSTALL_DIR:-/Applications}"
-APP="$DEST/CleanBro.app"
-
-[[ "$(uname -s)" == "Darwin" ]] || { echo "CleanBro only runs on macOS." >&2; exit 1; }
+BASE="${CLEANBRO_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "⬇️  Downloading CleanBro…"
-curl -fsSL -o "$TMP/CleanBro.zip" "$BASE/CleanBro.zip"
-curl -fsSL -o "$TMP/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
+# download <asset>: fetches an asset and verifies it against SHA256SUMS.txt
+download() {
+  local asset="$1"
+  echo "⬇️  Downloading $asset…"
+  curl -fsSL -o "$TMP/$asset" "$BASE/$asset"
+  [[ -f "$TMP/SHA256SUMS.txt" ]] || curl -fsSL -o "$TMP/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
+  echo "🔐 Verifying checksum…"
+  local sha="shasum -a 256"
+  command -v sha256sum >/dev/null 2>&1 && sha="sha256sum"
+  (cd "$TMP" && grep " $asset\$" SHA256SUMS.txt | $sha -c - >/dev/null) \
+    || { echo "Checksum mismatch for $asset, aborting." >&2; exit 1; }
+}
 
-echo "🔐 Verifying checksum…"
-(cd "$TMP" && grep ' CleanBro.zip$' SHA256SUMS.txt | shasum -a 256 -c - >/dev/null) \
-  || { echo "Checksum mismatch, aborting." >&2; exit 1; }
+sudo_if_needed() {
+  if [[ $EUID -eq 0 ]]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    echo "Root rights are needed to run: $*" >&2
+    exit 1
+  fi
+}
 
-ditto -x -k "$TMP/CleanBro.zip" "$TMP"
+install_macos() {
+  local dest="${INSTALL_DIR:-/Applications}"
+  local app="$dest/CleanBro.app"
 
-# /Applications may need admin rights on some Macs
-mkdir -p "$DEST" 2>/dev/null || true
-SUDO=""
-if [[ ! -w "$DEST" ]] || { [[ -e "$APP" ]] && [[ ! -w "$APP" ]]; }; then
-  SUDO="sudo"
-  echo "🔑 Admin password needed to write to $DEST"
-fi
+  download CleanBro.zip
+  ditto -x -k "$TMP/CleanBro.zip" "$TMP"
 
-osascript -e 'quit app "CleanBro"' >/dev/null 2>&1 || true
-$SUDO mkdir -p "$DEST"
-$SUDO rm -rf "$APP"
-$SUDO ditto "$TMP/CleanBro.app" "$APP"
-$SUDO xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+  # /Applications may need admin rights on some Macs
+  mkdir -p "$dest" 2>/dev/null || true
+  local sudo=""
+  if [[ ! -w "$dest" ]] || { [[ -e "$app" ]] && [[ ! -w "$app" ]]; }; then
+    sudo="sudo"
+    echo "🔑 Admin password needed to write to $dest"
+  fi
 
-echo "✅ Installed to $APP"
-open "$APP"
+  osascript -e 'quit app "CleanBro"' >/dev/null 2>&1 || true
+  $sudo mkdir -p "$dest"
+  $sudo rm -rf "$app"
+  $sudo ditto "$TMP/CleanBro.app" "$app"
+  $sudo xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+
+  echo "✅ Installed to $app"
+  open "$app"
+}
+
+install_linux() {
+  local arch
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=amd64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    *) echo "Unsupported CPU architecture: $(uname -m) (amd64 and arm64 are available)." >&2; exit 1 ;;
+  esac
+
+  local format="${CLEANBRO_FORMAT:-}"
+  if [[ -z "$format" ]]; then
+    if command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+      format=deb
+    elif command -v rpm >/dev/null 2>&1 && { command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1 || command -v zypper >/dev/null 2>&1; }; then
+      format=rpm
+    else
+      format=tar
+    fi
+  fi
+
+  case "$format" in
+    deb)
+      download "cleanbro-linux-$arch.deb"
+      echo "📦 Installing package (dpkg)…"
+      sudo_if_needed dpkg -i "$TMP/cleanbro-linux-$arch.deb"
+      ;;
+    rpm)
+      download "cleanbro-linux-$arch.rpm"
+      echo "📦 Installing package (rpm)…"
+      sudo_if_needed rpm -U --replacepkgs --oldpackage "$TMP/cleanbro-linux-$arch.rpm"
+      ;;
+    tar)
+      local dest="${INSTALL_DIR:-/usr/local/bin}"
+      download "cleanbro-cli-linux-$arch.tar.gz"
+      tar -xzf "$TMP/cleanbro-cli-linux-$arch.tar.gz" -C "$TMP"
+      if [[ -w "$dest" ]]; then
+        install -m 0755 "$TMP/cleanbro" "$dest/cleanbro"
+      else
+        sudo_if_needed install -m 0755 "$TMP/cleanbro" "$dest/cleanbro"
+      fi
+      ;;
+    *) echo "Unknown CLEANBRO_FORMAT=$format (use deb, rpm or tar)." >&2; exit 1 ;;
+  esac
+
+  echo "✅ $(cleanbro version 2>/dev/null || echo cleanbro) installed. Try: cleanbro -h"
+}
+
+case "$(uname -s)" in
+  Darwin) install_macos ;;
+  Linux) install_linux ;;
+  *) echo "CleanBro runs on macOS and Linux. For Windows, use install.ps1." >&2; exit 1 ;;
+esac

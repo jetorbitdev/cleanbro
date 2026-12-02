@@ -1,4 +1,4 @@
-# Build CleanBro.app dan CLI cleanbro di setiap push/PR.
+# Build CleanBro.app, CLI cleanbro (macOS), dan paket Linux (deb/rpm) di setiap push/PR.
 # Push tag v* (mis. v1.2.0) juga membuat GitHub Release berisi hasil build.
 name: Build
 
@@ -75,9 +75,11 @@ jobs:
 
       - name: Build universal
         run: |
+          VERSION=0.0.0
+          [[ "$GITHUB_REF" == refs/tags/v* ]] && VERSION="${GITHUB_REF_NAME#v}"
           mkdir -p dist
-          GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/cleanbro-arm64 .
-          GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/cleanbro-amd64 .
+          GOARCH=arm64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o dist/cleanbro-arm64 .
+          GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o dist/cleanbro-amd64 .
           lipo -create -output dist/cleanbro dist/cleanbro-arm64 dist/cleanbro-amd64
           lipo -archs dist/cleanbro
           tar -C dist -czf dist/cleanbro-cli-macos-universal.tar.gz cleanbro
@@ -88,10 +90,85 @@ jobs:
           path: dist/cleanbro-cli-macos-universal.tar.gz
           if-no-files-found: error
 
+  linux:
+    name: cleanbro CLI (Linux deb/rpm)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # tidak ada dependency (go.sum)
+
+      - name: Tentukan versi
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION=0.0.0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Vet & test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build
+        run: |
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags="-s -w -X main.version=$VERSION" -o dist/linux-$arch/cleanbro .
+          done
+          gzip -9nc linux/cleanbro.1 > dist/cleanbro.1.gz
+
+      - name: Paket deb/rpm
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.46.3
+          for arch in amd64 arm64; do
+            mkdir -p dist/stage && cp dist/linux-$arch/cleanbro dist/stage/cleanbro
+            for fmt in deb rpm; do
+              GOARCH=$arch nfpm package -f linux/nfpm.yaml -p $fmt -t dist/cleanbro-linux-$arch.$fmt
+            done
+            tar -C dist/linux-$arch -czf dist/cleanbro-cli-linux-$arch.tar.gz cleanbro
+          done
+          ls -l dist
+
+      - name: Smoke test (Ubuntu, deb)
+        run: |
+          sudo dpkg -i dist/cleanbro-linux-amd64.deb
+          cleanbro version
+          cleanbro -d 1 -f 3 /usr
+          cleanbro large -min 10M /usr -n 3
+          cleanbro pkgs -n 5
+          cleanbro clean -n
+          sudo cleanbro clean -n
+          dpkg -L cleanbro
+          sudo dpkg -r cleanbro
+
+      - name: Smoke test (AlmaLinux 9, rpm)
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" almalinux:9 sh -euxc '
+            rpm -i /dist/cleanbro-linux-amd64.rpm
+            cleanbro version
+            cleanbro -d 1 /usr
+            cleanbro pkgs -n 5
+            cleanbro clean -n
+            rpm -e cleanbro'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cleanbro-linux
+          path: |
+            dist/cleanbro-linux-*.deb
+            dist/cleanbro-linux-*.rpm
+            dist/cleanbro-cli-linux-*.tar.gz
+          if-no-files-found: error
+
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [app, cli]
+    needs: [app, cli, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,9 +183,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          shasum -a 256 CleanBro.zip cleanbro-cli-macos-universal.tar.gz > SHA256SUMS.txt
+          LINUX="cleanbro-linux-amd64.deb cleanbro-linux-arm64.deb cleanbro-linux-amd64.rpm cleanbro-linux-arm64.rpm cleanbro-cli-linux-amd64.tar.gz cleanbro-cli-linux-arm64.tar.gz"
+          shasum -a 256 CleanBro.zip cleanbro-cli-macos-universal.tar.gz $LINUX > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "CleanBro $GITHUB_REF_NAME" \
             --generate-notes \
-            CleanBro.zip cleanbro-cli-macos-universal.tar.gz SHA256SUMS.txt
+            CleanBro.zip cleanbro-cli-macos-universal.tar.gz $LINUX SHA256SUMS.txt

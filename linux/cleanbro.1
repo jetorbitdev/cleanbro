@@ -1,0 +1,127 @@
+.TH CLEANBRO 1 "2026-12-01" "cleanbro" "User Commands"
+.SH NAME
+cleanbro \- fast parallel disk usage scanner and cleaner
+.SH SYNOPSIS
+.B cleanbro
+.RB [ du ]
+.RI [ options ]
+.RI [ path ]
+.br
+.B cleanbro
+.I command
+.RI [ options ]
+.RI [ args ]
+.SH DESCRIPTION
+.B cleanbro
+scans folder sizes in parallel and shows them as a tree, like
+.BR du (1).
+It also finds large, stale and duplicate files, and cleans caches, rotated
+logs, package manager caches and other junk.
+Sizes are the disk blocks actually allocated; hard links are counted once.
+Virtual filesystems (proc, sysfs, tmpfs, squashfs, overlay, ...) are skipped.
+.PP
+Options may come before or after the path. The default path is the home folder.
+Output is in Bahasa Indonesia when the locale starts with
+.BR id .
+.SH COMMANDS
+.TP
+.BR du " [" \-d " depth] [" \-n " n] [" \-f " n] [" \-x "] [" \-j " n] [path]"
+Folder size tree (the default command).
+.B \-d
+tree depth (1),
+.B \-n
+folders per level (20, 0 = all),
+.B \-f
+largest files to list (15, 0 = off),
+.B \-x
+stay on one filesystem,
+.B \-j
+parallel workers.
+.TP
+.BR large " [" \-min " size] [" \-n " n] [" \-x "] [path]"
+Largest files, at least 100M by default.
+.TP
+.BR stale " [" \-days " n] [" \-min " size] [" \-n " n] [" \-x "] [path]"
+Files of at least 10M not modified in 365 days.
+.TP
+.BR dupes " [" \-min " size] [" \-n " n] [" \-x "] [path]"
+Duplicate files of at least 1M: grouped by size, then by the SHA-256 of the
+first 64 KiB, then of the whole file.
+.TP
+.BR clean " [" \-n "] [" \-y "] [" \-v "] [" \-tmp\-days " n] [" \-journal\-keep " size] [category ...]"
+Shows what can be removed per category, asks for confirmation, removes it
+permanently and reports the space freed.
+.B \-n
+only shows,
+.B \-y
+doesn't ask,
+.B \-v
+lists every item.
+Without a category, all are scanned. Categories marked [root] are only
+available with
+.BR sudo ;
+under sudo the user categories apply to the invoking user's home.
+Removal never follows symlinks or crosses into another filesystem.
+.RS
+.TP 10
+.B cache
+entries in ~/.cache
+.TP
+.B trash
+~/.local/share/Trash
+.TP
+.B dev
+npm, Gradle, Cargo, Yarn and Bun download caches
+.TP
+.B tmp
+files in /tmp and /var/tmp not modified, read or changed for
+.B \-tmp\-days
+days (10); without root, only your own files
+.TP
+.B pkgcache
+[root] apt-get clean, dnf/yum clean all, zypper clean \-\-all
+.TP
+.B journal
+[root] journalctl \-\-vacuum\-size down to
+.B \-journal\-keep
+(100M)
+.TP
+.B logs
+[root] rotated and compressed logs in /var/log
+.TP
+.B crash
+[root] /var/crash, systemd coredumps, ABRT problem directories
+.TP
+.B snap
+[root] disabled old snap revisions
+.RE
+.TP
+.BR pkgs " [" \-n " n]"
+Installed deb or rpm packages by size, removed packages that left config
+files behind, packages apt would autoremove, and old kernels.
+.TP
+.B version
+Prints the version.
+.PP
+Sizes accept K, M, G, T suffixes (binary units): 500M, 1.5G.
+.SH EXAMPLES
+.nf
+cleanbro
+cleanbro -d 2 /var
+sudo cleanbro -x -d 1 /
+cleanbro large / -min 1G
+cleanbro dupes ~/Downloads
+cleanbro clean -n
+sudo cleanbro clean pkgcache journal logs
+.fi
+.SH EXIT STATUS
+0 on success, 1 on errors (including items that couldn't be removed),
+2 on invalid usage.
+.SH SEE ALSO
+.BR du (1),
+.BR ncdu (1),
+.BR journalctl (1),
+.BR apt-get (8),
+.BR dnf (8)
+.SH BUGS
+https://github.com/jetorbitdev/cleanbro/issues

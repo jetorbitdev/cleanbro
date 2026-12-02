@@ -2,10 +2,10 @@
 
 # CleanBro
 
-Two tools for inspecting and tidying up disk usage on macOS:
+Tools for inspecting and tidying up disk usage:
 
-- **`cleanbro`**: a Go CLI that scans folder sizes quickly and in parallel, similar to `du`, with a tree view and a list of the largest files.
-- **CleanBro**: a native SwiftUI app for cleaning junk files, uninstalling apps, and analyzing your disk.
+- **`cleanbro`**: a Go CLI for macOS and Linux that scans folder sizes quickly and in parallel, similar to `du`, with a tree view and a list of the largest files. On Linux it also cleans caches, old logs and package caches, and ships as `.deb` and `.rpm` packages.
+- **CleanBro**: a native SwiftUI app for cleaning junk files, uninstalling apps, and analyzing your disk on macOS (with an early Windows port).
 
 ![CleanBro](docs/screenshots/clean.png?v=2)
 
@@ -13,10 +13,13 @@ Two tools for inspecting and tidying up disk usage on macOS:
 
 - [Install the app](#install-the-app)
 - [CleanBro for Windows](#cleanbro-for-windows)
+- [cleanbro for Linux](#cleanbro-for-linux)
 - [cleanbro (CLI)](#cleanbro-cli)
-  - [Install](#install)
+  - [Install on Linux (deb/rpm)](#install-on-linux-debrpm)
+  - [Install on macOS](#install-on-macos)
   - [Build](#build)
   - [Usage](#usage)
+  - [Cleaning on Linux](#cleaning-on-linux)
 - [CleanBro (macOS app)](#cleanbro-macos-app)
   - [Features](#features)
   - [Build](#build-1)
@@ -63,9 +66,43 @@ irm https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.ps1 | ie
 
 It downloads the latest release, verifies it against the SHA-256 digest GitHub records, and installs CleanBro for the current user (no admin rights needed). Or download `CleanBro-windows-setup.exe` from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest); the installer isn't code-signed yet, so SmartScreen may warn: click **More info → Run anyway**.
 
+## cleanbro for Linux
+
+On Linux, CleanBro is the `cleanbro` command-line tool: disk usage tree, large/stale/duplicate files, cleanup of caches, logs and package caches, and a package size report. It runs on Debian, Ubuntu, RHEL, Rocky, AlmaLinux, Fedora and openSUSE (`amd64` and `arm64`). Paste this into a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash
+cleanbro clean -n      # see what can be cleaned
+```
+
+See [Install on Linux](#install-on-linux-debrpm), [Usage](#usage) and [Cleaning on Linux](#cleaning-on-linux) below.
+
 ## cleanbro (CLI)
 
-### Install
+### Install on Linux (deb/rpm)
+
+Works on 64-bit x86 (`amd64`) and ARM (`arm64`). The binary is static, so the packages have no dependencies. The one-line installer picks the `.deb` on Debian, Ubuntu, Mint and other apt-based systems, and the `.rpm` on RHEL, Rocky, AlmaLinux, Fedora, CentOS Stream and openSUSE:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash
+```
+
+It verifies the download against `SHA256SUMS.txt` and asks for `sudo` to install the package. Set `CLEANBRO_FORMAT=tar` to just copy the binary to `/usr/local/bin` (or `INSTALL_DIR`) instead.
+
+Or download a package from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest) and install it yourself:
+
+```sh
+# Debian / Ubuntu
+sudo apt install ./cleanbro-linux-amd64.deb
+# RHEL / Rocky / Alma / Fedora
+sudo dnf install ./cleanbro-linux-amd64.rpm
+# openSUSE
+sudo zypper install ./cleanbro-linux-amd64.rpm
+```
+
+Use the `arm64` files on ARM servers (Graviton, Ampere, Raspberry Pi 64-bit). The packages install `/usr/bin/cleanbro` and a man page (`man cleanbro`). Remove with `sudo apt remove cleanbro` or `sudo dnf remove cleanbro`.
+
+### Install on macOS
 
 Download `cleanbro-cli-macos-universal.tar.gz` from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest), then:
 
@@ -88,8 +125,21 @@ The output goes to `bin/` because a plain `-o cleanbro` would collide with the `
 ### Usage
 
 ```sh
-cleanbro [options] [path]     # default path: ~
+cleanbro [options] [path]          # folder size tree, default path: ~
+cleanbro <command> [options] [path]
 ```
+
+| Command | Description |
+|---------|-------------|
+| `du` | Folder size tree (the default when no command is given) |
+| `large` | Largest files (`-min 100M`) |
+| `stale` | Big files not modified in a long time (`-days 365`, `-min 10M`) |
+| `dupes` | Duplicate files: same size, then same SHA-256 (`-min 1M`). Hard links aren't duplicates |
+| `clean` | Linux only: remove caches, old logs, package caches and other junk (see below) |
+| `pkgs` | Linux only: installed deb/rpm packages by size, plus leftovers worth removing |
+| `version` | Print the version |
+
+Options for `du`:
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -99,12 +149,17 @@ cleanbro [options] [path]     # default path: ~
 | `-x` | `false` | Don't cross into other filesystems/volumes |
 | `-j` | `CPU × 4` | Number of parallel goroutines |
 
+`large`, `stale` and `dupes` also take `-n` (number of results, `0` = all), `-x` and `-j`. Sizes accept `K`, `M`, `G` and `T` (binary units). Options can come before or after the path. Output is in Bahasa Indonesia when your locale starts with `id` (for example `LANG=id_ID.UTF-8`).
+
 Examples:
 
 ```sh
 cleanbro ~
 cleanbro -d 2 -n 10 ~/Library
-sudo cleanbro -d 1 /
+sudo cleanbro -x -d 1 /
+cleanbro large / -min 1G
+cleanbro stale ~ -days 730
+cleanbro dupes ~/Downloads
 ```
 
 Sample output:
@@ -117,17 +172,45 @@ Sample output:
    3.7 GiB  ██░░░░░░░░░░░░░░░░░░  10.2%  Developer/
    3.2 GiB  ██░░░░░░░░░░░░░░░░░░   9.1%  Caches/
  154.6 MiB  ░░░░░░░░░░░░░░░░░░░░   0.4%  HTTPStorages/
- 285.3 MiB                               … 108 folder lainnya
+ 285.3 MiB                               … 108 more folders
 
-💾 Volume: 202.6 GiB terpakai dari 228.3 GiB, sisa 25.7 GiB
+💾 Volume: 202.6 GiB used of 228.3 GiB, 25.7 GiB free
 ```
 
 Notes:
 
 - Sizes are the disk blocks actually allocated (like `du`), not the logical file size.
 - Hard links are counted only once.
-- `/Volumes`, `/System/Volumes`, and `/dev` are skipped to avoid double counting, unless that path itself is being scanned.
-- If you see a "permission denied" warning, run with `sudo` or grant **Full Disk Access** to Terminal (System Settings → Privacy & Security).
+- macOS: `/Volumes`, `/System/Volumes`, and `/dev` are skipped to avoid double counting, unless that path itself is being scanned.
+- Linux: virtual and in-memory filesystems (`/proc`, `/sys`, `/dev`, `/run`, tmpfs, snap squashfs images, overlay mounts of running containers) are skipped. Use `-x` to stay on the filesystem of the path.
+- If you see a "permission denied" warning, run with `sudo`. On macOS, also grant **Full Disk Access** to Terminal (System Settings → Privacy & Security).
+
+### Cleaning on Linux
+
+`cleanbro clean` measures every category, shows the biggest items, asks before removing anything, and then reports what was actually freed:
+
+```sh
+cleanbro clean -n                          # only show what would be removed
+cleanbro clean                             # your own caches, trash, dev caches, old tmp files
+sudo cleanbro clean                        # plus the system categories
+sudo cleanbro clean -y pkgcache journal    # pick categories, don't ask
+```
+
+| Category | What gets removed |
+|----------|-------------------|
+| `cache` | Everything in `~/.cache` |
+| `trash` | `~/.local/share/Trash` |
+| `dev` | npm, Gradle, Cargo, Yarn and Bun download caches |
+| `tmp` | Files in `/tmp` and `/var/tmp` not modified, read or changed for 10 days (`-tmp-days`). Without root, only your own files. Session entries (`.X11-unix`, `systemd-private-*`, `tmux-*`, `ssh-*`, ...) are left alone |
+| `pkgcache` | sudo: `apt-get clean`, `dnf clean all` / `yum clean all`, `zypper clean --all` |
+| `journal` | sudo: `journalctl --vacuum-size`, down to 100M (`-journal-keep`) |
+| `logs` | sudo: rotated and compressed logs in `/var/log` (`syslog.1`, `messages-20261101`, `*.gz`, ...). Current logs are kept |
+| `crash` | sudo: `/var/crash`, systemd core dumps, ABRT problem directories |
+| `snap` | sudo: disabled old snap revisions |
+
+Under `sudo`, the user categories apply to the home folder of the user who ran `sudo`, not `/root`. Removal never follows symlinks and never crosses into another mounted filesystem. Files are deleted permanently, not moved to the trash.
+
+`cleanbro pkgs` lists installed packages by size and points out removed packages that left config files behind (`apt purge`), packages `apt autoremove` would remove, and old kernels.
 
 ## CleanBro (macOS app)
 
@@ -137,7 +220,7 @@ Requires macOS 14 (Sonoma) or later and the Swift 6 toolchain (Xcode 16+).
 
 **Tools**
 - **Home**: start screen with a disk-usage map (including a breakdown of *Other* space), stat cards, and a collect-and-trash bar.
-- **Cleanup**: scans and removes app caches, logs and crash reports, developer data (Xcode DerivedData, DeviceSupport, simulator caches, npm, Gradle, `~/.cache`), incomplete downloads, and the Trash.
+- **Cleanup**: scans and removes app caches, logs and crash reports, developer data (Xcode DerivedData, DeviceSupport, simulator caches, npm, Gradle, `~/.cache`), incomplete downloads, leftovers from Chromium browsers and their updaters (Chrome, Edge, Brave: crash clones, old update payloads, unfinished update unpacks), and the Trash.
 - **Uninstall Apps**: removes an app together with its support files. Apps installed from a Homebrew cask can be removed through Homebrew.
 - **Homebrew**: lists installed formulae and casks with their sizes, uninstalls them (optionally with zap), and runs `brew cleanup`.
 
@@ -192,9 +275,9 @@ To read the Trash and some folders in `~/Library`, grant CleanBro **Full Disk Ac
 
 ## CI/CD
 
-GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) builds `CleanBro.app` and the universal `cleanbro` CLI on every push to `main` and on pull requests. Build outputs can be downloaded as artifacts from the **Actions** tab.
+GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) builds `CleanBro.app`, the universal `cleanbro` CLI for macOS, and the Linux `.deb`, `.rpm` and `.tar.gz` for `amd64` and `arm64` on every push to `main` and on pull requests. The Linux packages are built with [nfpm](https://nfpm.goreleaser.com) from [`linux/nfpm.yaml`](linux/nfpm.yaml) and smoke-tested on Ubuntu (deb) and AlmaLinux 9 (rpm). Build outputs can be downloaded as artifacts from the **Actions** tab.
 
-To release, push a version tag. The workflow creates a GitHub Release containing `CleanBro.zip`, `cleanbro-cli-macos-universal.tar.gz`, and `SHA256SUMS.txt`, with the app version taken from the tag name:
+To release, push a version tag. The workflow creates a GitHub Release containing `CleanBro.zip`, `cleanbro-cli-macos-universal.tar.gz`, `cleanbro-linux-{amd64,arm64}.{deb,rpm}`, `cleanbro-cli-linux-{amd64,arm64}.tar.gz`, and `SHA256SUMS.txt`, with the app version taken from the tag name:
 
 ```sh
 git tag v1.0.0
@@ -202,6 +285,20 @@ git push origin v1.0.0
 ```
 
 ## Changelog
+
+### v1.3.0 (2026-12-02)
+
+- **Linux CLI**: `cleanbro` now builds for Linux (`amd64`, `arm64`) and ships as `.deb` and `.rpm` packages with a man page. `install.sh` installs the right package on Debian- and RHEL-based systems.
+- New commands: `large`, `stale` and `dupes` (macOS and Linux), and on Linux `clean` (caches, trash, dev caches, old tmp files, package caches, systemd journal, rotated logs, crash dumps, old snaps) and `pkgs`.
+- The CLI now prints English by default and Bahasa Indonesia when the locale starts with `id`. `cleanbro version` prints the version.
+
+### v1.2.0 (2026-12-01)
+
+- **CleanBro for Windows** (early preview): a Tauri app with Cleanup, Uninstall Apps, Disk Usage, Large Files, Stale Files and Duplicates, installed with `install.ps1` or `CleanBro-windows-setup.exe`.
+- **App leftovers** in Cleanup: code-sign clones that Chrome, Edge, Brave and other Chromium browsers leave behind after a crash, old app payloads and versions kept by their updaters, and unfinished update unpacks.
+- **Show in Finder** button on the Home folder panel.
+- Modified dates now show the time as well.
+- Fix: files inside app bundles, frameworks, plug-ins and media libraries (Photos, Music, iMovie, Final Cut, Logic, Lightroom) can no longer be removed one by one, which could make an app unlaunchable or corrupt a library. The bundle or library as a whole can still be removed.
 
 ### v1.1.1 (2026-11-05)
 
@@ -235,9 +332,14 @@ git push origin v1.0.0
 
 ```
 .
-├── main.go            # cleanbro CLI source
+├── main.go            # cleanbro CLI: commands, helpers
+├── du.go, find.go     # folder tree, large/stale/dupes (macOS and Linux)
+├── clean_linux.go     # `clean` (Linux)
+├── pkgs_linux.go      # `pkgs` (Linux)
+├── platform_*.go      # per-OS filesystem details
 ├── go.mod
-├── install.sh         # one-line installer for the macOS app
+├── linux/             # nfpm.yaml (deb/rpm) and the man page
+├── install.sh         # one-line installer: macOS app, Linux deb/rpm
 ├── install.ps1        # one-line installer for the Windows app
 ├── windows/           # Windows app (Tauri: Rust backend + web UI)
 ├── CleanBro/
