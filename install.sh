@@ -1,13 +1,16 @@
 #!/bin/bash
 # Installs the latest CleanBro from GitHub Releases.
 #   curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash -s -- cli
 #
-# macOS: installs CleanBro.app. Files downloaded with curl aren't quarantined,
-#        so the app opens without the Gatekeeper "Open Anyway" step.
+# macOS: installs CleanBro.app, or with `cli` the cleanbro command to
+#        /usr/local/bin. Files downloaded with curl aren't quarantined,
+#        so they open without the Gatekeeper "Open Anyway" step.
 #        Override the target with INSTALL_DIR=...
 # Linux: installs the cleanbro CLI as a .deb (Debian, Ubuntu, Mint, ...) or
 #        .rpm (RHEL, Rocky, Alma, Fedora, openSUSE, ...). Elsewhere, or with
 #        CLEANBRO_FORMAT=tar, the binary goes to INSTALL_DIR (default /usr/local/bin).
+#        Linux always gets the CLI; `cli` is accepted there too.
 set -euo pipefail
 
 REPO="jetorbitdev/cleanbro"
@@ -65,6 +68,26 @@ install_macos() {
   open "$app"
 }
 
+install_macos_cli() {
+  local dest="${INSTALL_DIR:-/usr/local/bin}"
+  download cleanbro-cli-macos-universal.tar.gz
+  tar -xzf "$TMP/cleanbro-cli-macos-universal.tar.gz" -C "$TMP"
+  xattr -d com.apple.quarantine "$TMP/cleanbro" 2>/dev/null || true
+
+  # /usr/local/bin doesn't exist on a fresh Apple Silicon Mac
+  mkdir -p "$dest" 2>/dev/null || true
+  local sudo=""
+  if [[ ! -d "$dest" || ! -w "$dest" ]]; then
+    sudo="sudo"
+    echo "🔑 Admin password needed to write to $dest"
+  fi
+  $sudo mkdir -p "$dest"
+  $sudo install -m 0755 "$TMP/cleanbro" "$dest/cleanbro"
+
+  echo "✅ $("$dest/cleanbro" version) installed to $dest/cleanbro. Try: cleanbro -h"
+  case ":$PATH:" in *":$dest:"*) ;; *) echo "ℹ️  $dest isn't in your PATH yet." ;; esac
+}
+
 install_linux() {
   local arch
   case "$(uname -m)" in
@@ -111,8 +134,14 @@ install_linux() {
   echo "✅ $(cleanbro version 2>/dev/null || echo cleanbro) installed. Try: cleanbro -h"
 }
 
+WHAT="${1:-app}"
+case "$WHAT" in
+  app | cli) ;;
+  *) echo "Unknown argument: $WHAT (use: app, cli)" >&2; exit 1 ;;
+esac
+
 case "$(uname -s)" in
-  Darwin) install_macos ;;
+  Darwin) if [[ "$WHAT" == cli ]]; then install_macos_cli; else install_macos; fi ;;
   Linux) install_linux ;;
   *) echo "CleanBro runs on macOS and Linux. For Windows, use install.ps1." >&2; exit 1 ;;
 esac

@@ -104,7 +104,15 @@ Use the `arm64` files on ARM servers (Graviton, Ampere, Raspberry Pi 64-bit). Th
 
 ### Install on macOS
 
-Download `cleanbro-cli-macos-universal.tar.gz` from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest), then:
+The same one-line installer as the app, with `cli` added (the app itself is installed without it, see [Install the app](#install-the-app)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jetorbitdev/cleanbro/main/install.sh | bash -s -- cli
+```
+
+It downloads the latest universal (Apple Silicon + Intel) build, verifies its checksum, and installs it to `/usr/local/bin/cleanbro` (set `INSTALL_DIR` to change that). It may ask for your password if `/usr/local/bin` needs admin rights.
+
+Or download `cleanbro-cli-macos-universal.tar.gz` from the [latest release](https://github.com/jetorbitdev/cleanbro/releases/latest) and install it by hand:
 
 ```sh
 tar -xzf cleanbro-cli-macos-universal.tar.gz
@@ -290,6 +298,7 @@ git push origin v1.0.0
 
 - **Linux CLI**: `cleanbro` now builds for Linux (`amd64`, `arm64`) and ships as `.deb` and `.rpm` packages with a man page. `install.sh` installs the right package on Debian- and RHEL-based systems.
 - New commands: `large`, `stale` and `dupes` (macOS and Linux), and on Linux `clean` (caches, trash, dev caches, old tmp files, package caches, systemd journal, rotated logs, crash dumps, old snaps) and `pkgs`.
+- `install.sh` installs the macOS CLI with `bash -s -- cli`.
 - The CLI now prints English by default and Bahasa Indonesia when the locale starts with `id`. `cleanbro version` prints the version.
 
 ### v1.2.0 (2026-12-01)
