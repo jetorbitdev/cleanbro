@@ -22,7 +22,7 @@ trap 'rm -rf "$TMP"' EXIT
 # download <asset>: fetches an asset and verifies it against SHA256SUMS.txt
 download() {
   local asset="$1"
-  echo "⬇️  Downloading $asset…"
+  echo "⬇️  Downloading ${asset}…"
   curl -fsSL -o "$TMP/$asset" "$BASE/$asset"
   [[ -f "$TMP/SHA256SUMS.txt" ]] || curl -fsSL -o "$TMP/SHA256SUMS.txt" "$BASE/SHA256SUMS.txt"
   echo "🔐 Verifying checksum…"
